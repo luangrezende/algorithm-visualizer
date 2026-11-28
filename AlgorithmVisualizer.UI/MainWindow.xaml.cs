@@ -1,7 +1,5 @@
 using System.Windows;
 using AlgorithmVisualizer.UI.Controllers;
-using AlgorithmVisualizer.UI.Models;
-using AlgorithmVisualizer.UI.Services;
 using AlgorithmVisualizer.Utils;
 
 namespace AlgorithmVisualizer.UI
@@ -12,22 +10,13 @@ namespace AlgorithmVisualizer.UI
         private CancellationTokenSource? _cancellationTokenSource;
         private SortingController _sortingController;
 
-        private PathfindingModel _pathModel;
-        private GridRenderService _pathRenderer;
-        private PathfindingController _pathController;
-
         public MainWindow()
         {
             InitializeComponent();
 
             _sortingController = new SortingController(VisualizerCanvas, AlgorithmSelector);
 
-            _pathModel = new PathfindingModel();
-            _pathRenderer = new GridRenderService(PathfindingCanvas, _pathModel);
-            _pathController = new PathfindingController(PathfindingCanvas, PathfindingAlgorithmSelector);
-
             InitializeEvents();
-            InitializePathfinding();
             UpdateButtonStates();
         }
 
@@ -132,60 +121,6 @@ namespace AlgorithmVisualizer.UI
         private void ShowMessage(string message, string title, MessageBoxImage icon)
         {
             MessageBox.Show(message, title, MessageBoxButton.OK, icon);
-        }
-
-        private void InitializePathfinding()
-        {
-            StartPathfindingButton.Click += async (s, e) =>
-            {
-                var algorithm = _pathController.GetSelectedAlgorithm();
-                if (algorithm == null)
-                {
-                    ShowMessage("Please select a pathfinding algorithm.", "Warning", MessageBoxImage.Warning);
-                    return;
-                }
-
-                try
-                {
-                    _cancellationTokenSource?.Dispose();
-                    _cancellationTokenSource = new CancellationTokenSource();
-
-                    await _pathController.RunPathfinding(algorithm, _cancellationTokenSource.Token);
-                }
-                catch (OperationCanceledException)
-                {
-                    ShowMessage("Pathfinding cancelled.", "Info", MessageBoxImage.Information);
-                }
-                catch (Exception ex)
-                {
-                    ShowMessage($"Pathfinding error: {ex.Message}", "Error", MessageBoxImage.Error);
-                }
-            };
-
-            ResetPathfindingButton.Click += (s, e) =>
-            {
-                try
-                {
-                    _pathController.GenerateValidMaze();
-                    _pathController.Renderer.DrawGrid();
-                }
-                catch (Exception ex)
-                {
-                    ShowMessage($"Error resetting pathfinding: {ex.Message}", "Error", MessageBoxImage.Error);
-                }
-            };
-
-            PathfindingCanvas.Loaded += (s, e) =>
-            {
-                try
-                {
-                    _pathController.Renderer.DrawGrid();
-                }
-                catch (Exception ex)
-                {
-                    ShowMessage($"Error initializing pathfinding grid: {ex.Message}", "Error", MessageBoxImage.Error);
-                }
-            };
         }
 
         protected override void OnClosed(EventArgs e)

@@ -140,14 +140,13 @@ jobs:
         1. **Download** the ZIP file below
         2. **Extract** to any folder
         3. **Run** AlgorithmVisualizer.exe
-        4. **Select** an algorithm and customize array size/speed
+        4. **Select** an algorithm
         5. **Click Start** to watch the sorting visualization
         
         ### Features
         - 6 sorting algorithms with real-time visualization
-        - Adjustable array size (10-500 elements)
-        - Variable speed control for learning
-        - Performance metrics and comparisons
+        - Shuffled array of 100 elements with highlighted comparisons and swaps
+        - Start and Stop controls
         - No installation required - just download and run!
         
         ### Requirements

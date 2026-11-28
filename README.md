@@ -1,5 +1,6 @@
 # Algorithm Visualizer
 
+[![CI/CD](https://github.com/luangrezende/algorithm-visualizer/actions/workflows/ci.yml/badge.svg)](https://github.com/luangrezende/algorithm-visualizer/actions/workflows/ci.yml)
 ![.NET](https://img.shields.io/badge/.NET-8.0-512BD4?style=flat-square&logo=dotnet)
 ![WPF](https://img.shields.io/badge/WPF-Windows-0078D4?style=flat-square&logo=windows)
 ![C#](https://img.shields.io/badge/C%23-12.0-239120?style=flat-square&logo=csharp)
@@ -7,7 +8,7 @@
 
 A **sorting algorithm visualizer** built with **.NET 8 and WPF**, focused on **clarity, correctness, and real-time introspection** of algorithm behavior.
 
-The project emphasizes **deterministic execution**, **explicit state transitions**, and **accurate performance metrics**, rather than purely visual effects.
+The project emphasizes **deterministic execution** and **explicit state transitions**, rather than purely visual effects.
 
 ---
 
@@ -17,7 +18,7 @@ Algorithm Visualizer provides an interactive desktop application for exploring h
 
 Key goals:
 - Make algorithm behavior observable step-by-step
-- Expose comparisons, swaps, and execution flow in real time
+- Highlight the elements being compared or swapped in real time
 - Keep algorithm implementations clean and framework-agnostic
 - Separate visualization concerns from sorting logic
 
@@ -29,8 +30,8 @@ The application is intended as a **learning and reference tool**, not a benchmar
 
 - Step-by-step execution with real-time rendering  
 - Visual indication of comparisons and swaps  
-- Metrics tracking (operations, steps, execution time)  
-- Adjustable array size and execution speed  
+- Fixed-size shuffled array (100 elements) with a fixed step delay (50 ms)  
+- Start and Stop controls to run or cancel the current sort  
 - Multiple sorting algorithms under a common abstraction  
 - Clean WPF UI following native Windows patterns  
 
@@ -100,7 +101,6 @@ To add a new sorting algorithm, implement the shared interface:
 public class CustomSort : ISortingAlgorithm
 {
     public string Name => "Custom Sort";
-    public string Description => "Short algorithm description";
 
     public void Sort(
         int[] array,
@@ -113,7 +113,10 @@ public class CustomSort : ISortingAlgorithm
 }
 ```
 
-Then register it in the algorithm factory/controller.
+Then register it in two places:
+
+1. Add a `case` for it in the `switch` of `GetSelectedAlgorithm()` in `AlgorithmVisualizer.UI/Controllers/SortingController.cs`. The case string must match the combo box item's content exactly.
+2. Add a matching `<ComboBoxItem Content="Custom Sort" />` to the `AlgorithmSelector` combo box in `AlgorithmVisualizer.UI/MainWindow.xaml`.
 
 ---
 

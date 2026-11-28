@@ -67,32 +67,6 @@
                     </DockPanel>
                 </Grid>
             </TabItem>
-
-            <!-- Pathfinding Tab -->
-            <TabItem Header="Pathfinding Algorithms">
-                <Grid>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="*"/>
-                        <RowDefinition Height="Auto"/>
-                    </Grid.RowDefinitions>
-
-                    <Canvas Name="PathfindingCanvas" Background="LightGray" Width="1154" Height="550" HorizontalAlignment="Center" Margin="0,0,0,10" />
-
-                    <DockPanel Grid.Row="1" VerticalAlignment="Center" Grid.ColumnSpan="2">
-                        <ComboBox Name="PathfindingAlgorithmSelector" Width="200" Margin="7,0" VerticalAlignment="Center">
-                            <ComboBoxItem Content="Breadth-First Search (BFS)" />
-                            <ComboBoxItem Content="DFS (Depth-First Search)" />
-                            <ComboBoxItem Content="Dijkstra" />
-                            <ComboBoxItem Content="A* (A-Star)" />
-                        </ComboBox>
-
-                        <StackPanel Orientation="Horizontal" Margin="2,0" HorizontalAlignment="Right" DockPanel.Dock="Right">
-                            <Button Name="StartPathfindingButton" Content="Start" Width="80" Margin="5" Style="{StaticResource MinimalButtonStyle}"/>
-                            <Button Name="ResetPathfindingButton" Content="Reset" Width="80" Margin="5" Style="{StaticResource MinimalButtonStyle}"/>
-                        </StackPanel>
-                    </DockPanel>
-                </Grid>
-            </TabItem>
         </TabControl>
     </Grid>
 </Window>
