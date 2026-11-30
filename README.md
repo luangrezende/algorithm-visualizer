@@ -1,148 +1,133 @@
 # Algorithm Visualizer
 
-[![CI/CD](https://github.com/luangrezende/algorithm-visualizer/actions/workflows/ci.yml/badge.svg)](https://github.com/luangrezende/algorithm-visualizer/actions/workflows/ci.yml)
-![.NET](https://img.shields.io/badge/.NET-8.0-512BD4?style=flat-square&logo=dotnet)
-![WPF](https://img.shields.io/badge/WPF-Windows-0078D4?style=flat-square&logo=windows)
-![C#](https://img.shields.io/badge/C%23-12.0-239120?style=flat-square&logo=csharp)
-![License](https://img.shields.io/badge/License-MIT-green?style=flat-square)
+[![CI](https://github.com/luangrezende/algorithm-visualizer/actions/workflows/ci.yml/badge.svg)](https://github.com/luangrezende/algorithm-visualizer/actions/workflows/ci.yml)
+[![Deploy](https://github.com/luangrezende/algorithm-visualizer/actions/workflows/pages.yml/badge.svg)](https://github.com/luangrezende/algorithm-visualizer/actions/workflows/pages.yml)
+![.NET 10](https://img.shields.io/badge/.NET-10-512BD4?logo=dotnet)
+![Blazor WebAssembly](https://img.shields.io/badge/Blazor-WebAssembly-512BD4?logo=blazor)
+![License: MIT](https://img.shields.io/badge/License-MIT-green)
 
-A **sorting algorithm visualizer** built with **.NET 8 and WPF**, focused on **clarity, correctness, and real-time introspection** of algorithm behavior.
+Sorting and pathfinding algorithms written in C# and run in your browser with Blazor WebAssembly.
+Watch them race, hear them sort, and draw walls to see how each search reacts.
 
-The project emphasizes **deterministic execution** and **explicit state transitions**, rather than purely visual effects.
+**[Open the live demo →](https://luangrezende.github.io/algorithm-visualizer/)**
 
----
+![Sorting race](docs/sorting-race.gif)
 
-## Overview
+## What you can do
 
-Algorithm Visualizer provides an interactive desktop application for exploring how common sorting algorithms operate internally.
+**Sorting race**
+- Race up to 10 algorithms on the same array. Every lane advances the same number of steps per
+  second, so the first one to finish really did the least work.
+- Choose the input: random, nearly sorted, reversed or few unique values, with 16 to 400 items.
+- Switch between bars, dots and a circle view.
+- Turn on sound: each value plays a pitch as it is touched, the "sound of sorting".
+- See comparisons and writes for each lane, plus a results table with medals when the race ends.
 
-Key goals:
-- Make algorithm behavior observable step-by-step
-- Highlight the elements being compared or swapped in real time
-- Keep algorithm implementations clean and framework-agnostic
-- Separate visualization concerns from sorting logic
+**Pathfinding**
 
-The application is intended as a **learning and reference tool**, not a benchmarking suite.
+![Pathfinding](docs/pathfinding.gif)
 
----
+- Run A\*, Dijkstra, Breadth-First Search, Greedy Best-First or Depth-First Search, alone or
+  side by side on the same grid.
+- Generate a maze (recursive backtracker, Prim, recursive division), scattered walls or mud terrain.
+- Draw walls and mud with the mouse, and drag the start and target cells.
+- Mud costs 5 to cross. This shows why BFS gives the shortest path in steps but not the cheapest,
+  while Dijkstra and A\* always give the cheapest.
 
-## Features
+**Both pages**
+- Keyboard: `Space` start or pause, `R` reset, `N` new array or new maze, `F` focus mode
+  (hides the controls so you can record the screen, `Esc` leaves). On the sorting page, `→` runs
+  one step and `S` toggles sound.
 
-- Step-by-step execution with real-time rendering  
-- Visual indication of comparisons and swaps  
-- Fixed-size shuffled array (100 elements) with a fixed step delay (50 ms)  
-- Start and Stop controls to run or cancel the current sort  
-- Multiple sorting algorithms under a common abstraction  
-- Clean WPF UI following native Windows patterns  
+## How it works
 
----
+The algorithms do not draw anything. Each one runs once, in C#, against an instrumented data
+structure that records every operation into a compact **trace**:
 
-## Supported Algorithms
+| Page | Trace entry | Operations |
+| --- | --- | --- |
+| Sorting | `(op, a, b)` as three `int`s | compare, swap, write |
+| Pathfinding | `(op, cell)` as two `int`s | open, close, path, wall, clear, mud |
 
-| Algorithm | Time Complexity | Space | Stability |
-|---------|----------------|-------|----------|
-| Bubble Sort | O(n²) | O(1) | Stable |
-| Insertion Sort | O(n²) | O(1) | Stable |
-| Selection Sort | O(n²) | O(1) | Unstable |
-| Merge Sort | O(n log n) | O(n) | Stable |
-| Quick Sort | O(n log n) avg | O(log n) | Unstable |
-| Heap Sort | O(n log n) | O(1) | Unstable |
+The trace goes to JavaScript as a single byte array. A canvas renderer replays it at the
+speed you pick, with `requestAnimationFrame`. This design has three benefits:
 
-Each implementation exposes its internal operations to the visualization layer through a controlled rendering callback.
+- **Honest counters.** Comparisons and writes are counted by the C# code, not estimated by the
+  animation.
+- **Fair races.** Every lane replays its trace at the same rate, so the visual order of finishers
+  matches the real amount of work.
+- **Testable.** The tests replay each trace and check that it produces the same sorted array or
+  grid as the algorithm.
 
----
+```
+AlgorithmVisualizer.Core  (plain .NET library, no UI)
+├── Sorting/       TracedArray, SortTrace, 10 algorithms, input generator
+└── Pathfinding/   Grid, GridRecorder, 5 pathfinders, 5 maze generators
 
-## Architecture Notes
+AlgorithmVisualizer.Web   (Blazor WebAssembly)
+├── Pages/         Sorting.razor, Pathfinding.razor: controls, results, explanations
+└── wwwroot/js/    sorting.js, grid.js: canvas replay; audio.js: WebAudio tones
 
-- Sorting algorithms implement a shared interface (`ISortingAlgorithm`)
-- Visualization is driven by explicit render callbacks
-- Cancellation tokens allow controlled interruption and reset
-- UI logic is isolated from algorithm execution
-- Execution flow favors determinism over raw speed
-
-This design makes it easy to add new algorithms without modifying existing logic.
-
----
-
-## Getting Started
-
-### Requirements
-- Windows 10 / 11
-- .NET 8 Runtime (or SDK for development)
-
-### Running from Release
-
-1. Download the latest release from:
-   https://github.com/luangrezende/algorithm-visualizer/releases
-2. Extract and run `AlgorithmVisualizer.exe`
-
----
-
-### Building from Source
-
-```powershell
-git clone https://github.com/luangrezende/algorithm-visualizer.git
-cd algorithm-visualizer
-
-dotnet restore
-dotnet build
-dotnet run --project AlgorithmVisualizer.UI
+AlgorithmVisualizer.Tests (xUnit)
 ```
 
----
+## Algorithms
 
-## Extending the Application
+### Sorting
 
-### Adding a New Algorithm
+| Algorithm | Average time | Extra space | Stable |
+| --- | --- | --- | --- |
+| Bubble Sort | O(n²) | O(1) | yes |
+| Cocktail Shaker | O(n²) | O(1) | yes |
+| Insertion Sort | O(n²) | O(1) | yes |
+| Selection Sort | O(n²) | O(1) | no |
+| Shell Sort | ≈ O(n^1.3) | O(1) | no |
+| Comb Sort | ≈ O(n² / 2^p) | O(1) | no |
+| Merge Sort | O(n log n) | O(n) | yes |
+| Quick Sort | O(n log n) | O(log n) | no |
+| Heap Sort | O(n log n) | O(1) | no |
+| Radix Sort (LSD) | O(d·n) | O(n + b) | yes |
 
-To add a new sorting algorithm, implement the shared interface:
+### Pathfinding
 
-```csharp
-public class CustomSort : ISortingAlgorithm
-{
-    public string Name => "Custom Sort";
+| Algorithm | Cheapest path guaranteed | Idea |
+| --- | --- | --- |
+| A\* | yes | Dijkstra guided by the Manhattan distance to the target |
+| Dijkstra | yes | Expands the cheapest known cell first |
+| Breadth-First Search | only without mud | Expands in rings, counting steps |
+| Greedy Best-First | no | Runs toward the target, ignoring the cost so far |
+| Depth-First Search | no | Follows one corridor until it hits a dead end |
 
-    public void Sort(
-        int[] array,
-        Action<int[], int, int> render,
-        CancellationToken cancellationToken)
-    {
-        // Algorithm logic
-        // Call render(array, indexA, indexB) to trigger visualization
-    }
-}
+## Run it locally
+
+You need the [.NET 10 SDK](https://dotnet.microsoft.com/download).
+
+```bash
+# Windows: build and open http://localhost:5269
+run.cmd
+
+# Any OS
+dotnet run --project src/AlgorithmVisualizer.Web --launch-profile http
+
+# Tests and format check
+dotnet test AlgorithmVisualizer.slnx
+dotnet format AlgorithmVisualizer.slnx --verify-no-changes
 ```
 
-Then register it in two places:
+Every push to `main` runs the tests, publishes the app and deploys it to GitHub Pages
+([`pages.yml`](.github/workflows/pages.yml)).
 
-1. Add a `case` for it in the `switch` of `GetSelectedAlgorithm()` in `AlgorithmVisualizer.UI/Controllers/SortingController.cs`. The case string must match the combo box item's content exactly.
-2. Add a matching `<ComboBoxItem Content="Custom Sort" />` to the `AlgorithmSelector` combo box in `AlgorithmVisualizer.UI/MainWindow.xaml`.
+## Add a sorting algorithm
 
----
+1. Create a class in `src/AlgorithmVisualizer.Core/Sorting/Algorithms` that implements
+   `ISortAlgorithm`. Do every read and write through the `TracedArray` you receive:
+   `Compare`, `Less`, `Swap` and `Write` record the steps.
+2. Add it to `SortCatalog.All`.
+3. Run the tests. The shared theory sorts every input shape with your algorithm and checks the replay.
 
-## Project Scope
-
-This project is not intended as:
-- A high-performance sorting benchmark
-- A competitive programming tool
-- A UI-heavy animation demo
-
-It is intended as:
-- A practical learning aid
-- A reference for algorithm visualization patterns
-- A clean example of WPF + .NET 8 application structure
-
----
-
-## Technologies
-
-- **.NET 8**
-- **C# 12**
-- **WPF**
-- **MVVM-inspired separation (lightweight)**
-
----
+Pathfinders work the same way: inherit `Pathfinder` (or `BestFirstPathfinder` for a priority-queue
+search) and register it in `PathfinderCatalog.All`.
 
 ## License
 
-MIT License.
+[MIT](LICENSE) © Luan Rezende
