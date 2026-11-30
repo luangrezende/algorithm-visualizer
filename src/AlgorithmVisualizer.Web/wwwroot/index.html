@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Algorithm Visualizer</title>
+    <meta name="description" content="Sorting algorithms racing side by side, with sound, and pathfinding on mazes you draw. C# algorithms running in the browser with Blazor WebAssembly." />
+    <meta property="og:title" content="Algorithm Visualizer" />
+    <meta property="og:description" content="Ten sorting algorithms racing side by side, and A*, Dijkstra, BFS and DFS solving mazes. C# in the browser with Blazor WebAssembly." />
+    <meta property="og:type" content="website" />
+    <meta property="og:image" content="https://luangrezende.github.io/algorithm-visualizer/social-preview.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="theme-color" content="#0b0d12" />
+    <base href="/" />
+    <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet" />
+    <link rel="preload" id="webassembly" />
+    <link rel="stylesheet" href="css/app.css" />
+    <script type="importmap"></script>
+</head>
+
+<body>
+    <div id="app">
+        <div class="boot">
+            <div class="boot-bars"><i></i><i></i><i></i><i></i><i></i></div>
+            <div class="boot-text">Loading the .NET runtime<span class="loading-progress-text"></span></div>
+        </div>
+    </div>
+
+    <div id="blazor-error-ui">
+        Something went wrong.
+        <a href="." class="reload">Reload</a>
+        <span class="dismiss">×</span>
+    </div>
+    <script src="_framework/blazor.webassembly#[.{fingerprint}].js"></script>
+</body>
+
+</html>

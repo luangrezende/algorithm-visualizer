@@ -1,0 +1,484 @@
+@page "/pathfinding"
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+
+<PageTitle>Pathfinding · Algorithm Visualizer</PageTitle>
+
+<div class="intro">
+    <h1>Pathfinding</h1>
+    <p>Draw walls and mud, drag the start and the target, or let a generator build a maze. Then watch how each search explores. Mud costs 5 to cross, which BFS cannot see.</p>
+</div>
+
+<section class="toolbar">
+    <div class="row">
+        <div class="field">
+            <span class="label">Mode</span>
+            <div class="seg">
+                <button class="@(_compare ? "" : "on")" disabled="@Locked" @onclick="() => SetCompareAsync(false)">One algorithm</button>
+                <button class="@(_compare ? "on" : "")" disabled="@Locked" @onclick="() => SetCompareAsync(true)">Compare side by side</button>
+            </div>
+        </div>
+
+        <div class="field">
+            <span class="label">@(_compare ? "Algorithms" : "Algorithm")</span>
+            <div class="chips">
+                @for (var i = 0; i < PathfinderCatalog.All.Count; i++)
+                {
+                    var p = PathfinderCatalog.All[i];
+                    var on = _compare ? _compareSet.Contains(p.Id) : _single == p.Id;
+                    <button class="chip @(on ? "on" : "")" disabled="@Locked" aria-pressed="@on" @onclick="() => PickAsync(p.Id)">
+                        <span class="dot" style="background:@Ui.Color(i)"></span>@p.Name
+                    </button>
+                }
+            </div>
+        </div>
+    </div>
+
+    <div class="row">
+        <div class="field">
+            <span class="label">Brush</span>
+            <div class="seg">
+                @foreach (var (brush, label) in Brushes)
+                {
+                    <button class="@(_brush == brush ? "on" : "")" @onclick="() => SetBrushAsync(brush)">@label</button>
+                }
+            </div>
+        </div>
+
+        <label class="field">
+            <span class="label">Layout</span>
+            <select @bind="_generator" disabled="@Locked">
+                @foreach (var g in MazeCatalog.All)
+                {
+                    <option value="@g.Id">@g.Name</option>
+                }
+            </select>
+            <button class="btn" disabled="@Locked" @onclick="GenerateAsync">Generate</button>
+            <button class="btn ghost" disabled="@Locked" @onclick="ClearBoardAsync">Clear board</button>
+        </label>
+
+        <label class="field">
+            <span class="label">Speed</span>
+            <input type="range" min="0" max="100" @bind-value="_speed" @bind-value:event="oninput" @bind-value:after="ApplySpeedAsync" />
+            <output>@Ui.Number(Ui.StepsPerSecond(_speed)) steps/s</output>
+        </label>
+    </div>
+
+    <div class="actions">
+        <button class="btn primary" disabled="@(_building || PanelIds.Count == 0)" @onclick="PlayPauseAsync">@Ui.PlayLabel(_state)</button>
+        <button class="btn" disabled="@(_state is PlayState.Ready or PlayState.Done)" @onclick="FinishAsync">Skip to end</button>
+        <button class="btn" disabled="@(_state == PlayState.Ready)" @onclick="ResetAsync">Clear search</button>
+        <button class="btn ghost" @onclick="() => SetFocusAsync(true)" title="Hide the controls, for screen recording (F)">Focus mode</button>
+        <span class="spacer"></span>
+        <span class="hint"><span><span class="kbd">Space</span> run</span><span><span class="kbd">R</span> clear search</span><span><span class="kbd">N</span> new layout</span><span><span class="kbd">F</span> focus</span></span>
+    </div>
+</section>
+
+<div class="stage">
+    <canvas @ref="_canvas" aria-label="Pathfinding grid, click and drag to draw"></canvas>
+    @if (_focus)
+    {
+        <button class="btn focus-exit" @onclick="() => SetFocusAsync(false)">Exit focus (Esc)</button>
+    }
+</div>
+
+<div class="below">
+    <section class="card">
+        <h2>Results</h2>
+        @if (_results.Count == 0)
+        {
+            <p class="muted">Press <b>Start</b> to run @(_compare ? "the selected searches" : "the search") on the current grid.</p>
+        }
+        else
+        {
+            <table>
+                <thead>
+                    <tr>
+                        <th></th>
+                        <th>Algorithm</th>
+                        <th class="num">Visited</th>
+                        <th class="num">Path cells</th>
+                        <th class="num">Path cost</th>
+                        <th>Cheapest path</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var r in _results.OrderBy(r => r.Rank == 0 ? int.MaxValue : r.Rank).ThenBy(r => r.Index))
+                    {
+                        <tr>
+                            <td class="rank">
+                                @if (r.Rank > 0 && _compare)
+                                {
+                                    <span class="medal r@(r.Rank)">@r.Rank</span>
+                                }
+                            </td>
+                            <td><span style="color:@r.Color">●</span> @r.Pathfinder.Name</td>
+                            @if (r.Rank > 0)
+                            {
+                                <td class="num">@Ui.Number(r.Result.Visited)</td>
+                                <td class="num">@(r.Result.Found ? Ui.Number(r.Result.PathCells) : "none")</td>
+                                <td class="num">@(r.Result.Found ? Ui.Number(r.Result.PathCost) : "–")</td>
+                                <td>
+                                    @if (r.Pathfinder.Optimal)
+                                    {
+                                        <span class="tag good">guaranteed</span>
+                                    }
+                                    else if (r.Result.Found && r.Result.PathCost == BestCost)
+                                    {
+                                        <span class="tag">got lucky</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="tag warn">not guaranteed</span>
+                                    }
+                                </td>
+                            }
+                            else
+                            {
+                                <td class="num faint">…</td>
+                                <td class="num faint">…</td>
+                                <td class="num faint">…</td>
+                                <td></td>
+                            }
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            @if (Takeaway is { } takeaway)
+            {
+                <p class="muted" style="margin:14px 0 0">@takeaway</p>
+            }
+        }
+        <div class="legend" style="margin-top:14px">
+            <span><i style="background:#3ddc97"></i>start</span>
+            <span><i style="background:#ff6b81"></i>target</span>
+            <span><i style="background:#3a4258"></i>wall</span>
+            <span><i style="background:#4a3a22"></i>mud (cost 5)</span>
+            <span><i style="background:rgba(124,156,255,.35)"></i>frontier</span>
+            <span><i style="background:linear-gradient(90deg,#4876ff,#9668ff,#ec68c4,#ffb066)"></i>visited, first to last</span>
+            <span><i style="background:#ffd166"></i>path</span>
+        </div>
+    </section>
+
+    <section class="card">
+        <h2>How they search</h2>
+        <div class="ideas">
+            @for (var i = 0; i < PathfinderCatalog.All.Count; i++)
+            {
+                var p = PathfinderCatalog.All[i];
+                if (!PanelIds.Contains(p.Id))
+                {
+                    continue;
+                }
+
+                <div class="idea">
+                    <span class="swatch" style="background:@Ui.Color(i)"></span>
+                    <div><b>@p.Name</b></div>
+                    <p>@p.Idea</p>
+                </div>
+            }
+        </div>
+    </section>
+</div>
+
+@code {
+    private const int Width = 61;
+    private const int Height = 29;
+
+    private static readonly (string, string)[] Brushes = [("wall", "Wall"), ("mud", "Mud"), ("erase", "Erase")];
+
+    private readonly HashSet<string> _compareSet = ["astar", "dijkstra", "bfs", "greedy"];
+    private readonly List<RunResult> _results = [];
+    private ElementReference _canvas;
+    private IJSObjectReference? _module;
+    private IJSObjectReference? _stage;
+    private DotNetObjectReference<Pathfinding>? _self;
+    private bool _compare;
+    private string _single = "astar";
+    private string _brush = "wall";
+    private string _generator = "backtracker";
+    private int _speed = 47;
+    private bool _focus;
+    private bool _building;
+    private PlayState _state = PlayState.Ready;
+
+    private bool Locked => _state == PlayState.Running || _building;
+
+    private List<string> PanelIds => _compare
+        ? PathfinderCatalog.All.Where(p => _compareSet.Contains(p.Id)).Select(p => p.Id).ToList()
+        : [_single];
+
+    private int BestCost => _results.Where(r => r.Result.Found).Select(r => r.Result.PathCost).DefaultIfEmpty(0).Min();
+
+    private string? Takeaway
+    {
+        get
+        {
+            if (_state != PlayState.Done || _results.Count < 2 || !_results.All(r => r.Result.Found))
+            {
+                return null;
+            }
+
+            var cheapest = _results.Where(r => r.Result.PathCost == BestCost).MinBy(r => r.Result.Visited)!;
+            var most = _results.MaxBy(r => r.Result.Visited)!;
+            if (most == cheapest || most.Result.Visited == 0)
+            {
+                return null;
+            }
+
+            var ratio = (double)most.Result.Visited / cheapest.Result.Visited;
+            return $"{cheapest.Pathfinder.Name} found a cheapest path (cost {cheapest.Result.PathCost}) after visiting {Ui.Number(cheapest.Result.Visited)} cells, {ratio:0.#}× fewer than {most.Pathfinder.Name}.";
+        }
+    }
+
+    private sealed record RunResult(int Index, Pathfinder Pathfinder, SearchResult Result, string Color)
+    {
+        public int Rank { get; set; }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+        {
+            return;
+        }
+
+        var grid = new Grid(Width, Height);
+        _module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/grid.js");
+        _self = DotNetObjectReference.Create(this);
+        _stage = await _module.InvokeAsync<IJSObjectReference>(
+            "create", _canvas, _self, Width, Height, grid.Index(5, 13), grid.Index(55, 15));
+        await _stage.InvokeVoidAsync("setSpeed", Ui.StepsPerSecond(_speed));
+        await ApplyPanelsAsync();
+        await GenerateAsync();
+        StateHasChanged();
+    }
+
+    private async Task ApplyPanelsAsync()
+    {
+        _results.Clear();
+        _state = PlayState.Ready;
+        var panels = PanelIds.Select(id => new { name = PathfinderCatalog.Find(id)!.Name, color = ColorOf(id) });
+        await Stage("setPanels", panels);
+    }
+
+    private static string ColorOf(string id) =>
+        Ui.Color(PathfinderCatalog.All.ToList().FindIndex(p => p.Id == id));
+
+    private async Task SetCompareAsync(bool compare)
+    {
+        _compare = compare;
+        await ApplyPanelsAsync();
+    }
+
+    private async Task PickAsync(string id)
+    {
+        if (_compare)
+        {
+            if (!_compareSet.Remove(id))
+            {
+                _compareSet.Add(id);
+            }
+        }
+        else
+        {
+            _single = id;
+        }
+
+        await ApplyPanelsAsync();
+    }
+
+    private async Task SetBrushAsync(string brush)
+    {
+        _brush = brush;
+        await Stage("setBrush", brush);
+    }
+
+    private Task ApplySpeedAsync() => Stage("setSpeed", Ui.StepsPerSecond(_speed));
+
+    private async Task<Grid> ReadGridAsync()
+    {
+        var stage = _stage ?? throw new InvalidOperationException("The grid stage is not ready yet.");
+        var cells = await stage.InvokeAsync<byte[]>("getCells");
+        var ends = await stage.InvokeAsync<int[]>("getEndpoints");
+        return new Grid(Width, Height, cells, ends[0], ends[1]);
+    }
+
+    private async Task GenerateAsync()
+    {
+        if (_stage is null)
+        {
+            return;
+        }
+
+        var generator = MazeCatalog.Find(_generator)!;
+        var maze = generator.Generate(await ReadGridAsync(), Random.Shared.Next());
+        _building = true;
+        _results.Clear();
+        _state = PlayState.Ready;
+        await _stage.InvokeVoidAsync("playMaze", Ui.Bytes(maze.Steps), maze.Grid.Start, maze.Grid.Target);
+    }
+
+    private async Task ClearBoardAsync()
+    {
+        await Stage("clearBoard", false);
+        _results.Clear();
+        _state = PlayState.Ready;
+    }
+
+    private async Task PlayPauseAsync()
+    {
+        if (_stage is null || _building)
+        {
+            return;
+        }
+
+        switch (_state)
+        {
+            case PlayState.Running:
+                await Stage("pause");
+                _state = PlayState.Paused;
+                return;
+            case PlayState.Paused:
+                await Stage("play");
+                _state = PlayState.Running;
+                return;
+            case PlayState.Done:
+                await ResetAsync();
+                await Stage("play");
+                _state = PlayState.Running;
+                return;
+        }
+
+        var grid = await ReadGridAsync();
+        _results.Clear();
+        var ids = PanelIds;
+        for (var i = 0; i < ids.Count; i++)
+        {
+            var pathfinder = PathfinderCatalog.Find(ids[i])!;
+            var result = pathfinder.Search(grid);
+            _results.Add(new RunResult(i, pathfinder, result, ColorOf(pathfinder.Id)));
+            await _stage.InvokeVoidAsync("setRun", i, Ui.Bytes(result.Steps), result.Found);
+        }
+
+        await Stage("play");
+        _state = PlayState.Running;
+    }
+
+    private Task FinishAsync() => Stage("finishAll");
+
+    private async Task ResetAsync()
+    {
+        await Stage("reset");
+        foreach (var r in _results)
+        {
+            r.Rank = 0;
+        }
+
+        _state = PlayState.Ready;
+    }
+
+    private async Task SetFocusAsync(bool on)
+    {
+        _focus = on;
+        if (_module is not null)
+        {
+            await _module.InvokeVoidAsync("setFocus", on);
+        }
+    }
+
+    private async Task Stage(string method, params object?[] args)
+    {
+        if (_stage is not null)
+        {
+            await _stage.InvokeVoidAsync(method, args);
+        }
+    }
+
+    [JSInvokable]
+    public void OnPanelFinished(int index, int rank)
+    {
+        if (index < _results.Count)
+        {
+            _results[index].Rank = rank;
+            StateHasChanged();
+        }
+    }
+
+    [JSInvokable]
+    public void OnRunFinished()
+    {
+        _state = PlayState.Done;
+        StateHasChanged();
+    }
+
+    [JSInvokable]
+    public void OnGridEdited()
+    {
+        _results.Clear();
+        _state = PlayState.Ready;
+        StateHasChanged();
+    }
+
+    [JSInvokable]
+    public void OnMazeDone()
+    {
+        _building = false;
+        StateHasChanged();
+    }
+
+    [JSInvokable]
+    public async Task OnKey(string key)
+    {
+        switch (key)
+        {
+            case "Space":
+                await PlayPauseAsync();
+                break;
+            case "R":
+                await ResetAsync();
+                break;
+            case "N" when !Locked:
+                await GenerateAsync();
+                break;
+            case "F":
+                await SetFocusAsync(!_focus);
+                break;
+            case "Escape" when _focus:
+                await SetFocusAsync(false);
+                break;
+            default:
+                return;
+        }
+
+        StateHasChanged();
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        try
+        {
+            if (_focus && _module is not null)
+            {
+                await _module.InvokeVoidAsync("setFocus", false);
+            }
+
+            if (_stage is not null)
+            {
+                await _stage.InvokeVoidAsync("dispose");
+                await _stage.DisposeAsync();
+            }
+
+            if (_module is not null)
+            {
+                await _module.DisposeAsync();
+            }
+        }
+        catch (JSDisconnectedException)
+        {
+            // The page is going away; nothing left to clean up on the JS side.
+        }
+
+        _self?.Dispose();
+    }
+}

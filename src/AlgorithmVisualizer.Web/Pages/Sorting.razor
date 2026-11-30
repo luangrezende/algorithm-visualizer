@@ -1,0 +1,408 @@
+@page "/"
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+
+<PageTitle>Sorting race · Algorithm Visualizer</PageTitle>
+
+<div class="intro">
+    <h1>Sorting race</h1>
+    <p>The same shuffled array goes to every algorithm. All lanes run at the same number of steps per second, so the winner is whichever needs the fewest comparisons and writes.</p>
+</div>
+
+<section class="toolbar">
+    <div class="field">
+        <span class="label">Algorithms</span>
+        <div class="chips">
+            @for (var i = 0; i < SortCatalog.All.Count; i++)
+            {
+                var algorithm = SortCatalog.All[i];
+                var on = _selected.Contains(algorithm.Id);
+                <button class="chip @(on ? "on" : "")" disabled="@Locked" aria-pressed="@on" @onclick="() => ToggleAsync(algorithm.Id)">
+                    <span class="dot" style="background:@Ui.Color(i)"></span>@algorithm.Name
+                </button>
+            }
+        </div>
+    </div>
+
+    <div class="row">
+        <label class="field">
+            <span class="label">Size</span>
+            <input type="range" min="16" max="400" step="4" disabled="@Locked"
+                   @bind-value="_size" @bind-value:event="oninput" @onchange="LoadAsync" />
+            <output>@_size bars</output>
+        </label>
+
+        <div class="field">
+            <span class="label">Input</span>
+            <div class="seg">
+                @foreach (var (shape, label) in Shapes)
+                {
+                    <button class="@(_shape == shape ? "on" : "")" disabled="@Locked" @onclick="() => SetShapeAsync(shape)">@label</button>
+                }
+            </div>
+        </div>
+
+        <div class="field">
+            <span class="label">View</span>
+            <div class="seg">
+                @foreach (var (view, label) in Views)
+                {
+                    <button class="@(_view == view ? "on" : "")" @onclick="() => SetViewAsync(view)">@label</button>
+                }
+            </div>
+        </div>
+
+        <label class="field">
+            <span class="label">Speed</span>
+            <input type="range" min="0" max="100" @bind-value="_speed" @bind-value:event="oninput" @bind-value:after="ApplySpeedAsync" />
+            <output>@Ui.Number(Ui.StepsPerSecond(_speed)) steps/s</output>
+        </label>
+    </div>
+
+    <div class="actions">
+        <button class="btn primary" disabled="@(_lanes.Count == 0)" @onclick="PlayPauseAsync">@Ui.PlayLabel(_state)</button>
+        <button class="btn" disabled="@(_state is PlayState.Running or PlayState.Done || _lanes.Count == 0)" @onclick="StepAsync" title="One step (→)">Step</button>
+        <button class="btn" disabled="@(_state is PlayState.Ready or PlayState.Done)" @onclick="FinishAsync">Skip to end</button>
+        <button class="btn" disabled="@(_state == PlayState.Ready)" @onclick="ResetAsync">Reset</button>
+        <button class="btn" disabled="@Locked" @onclick="NewArrayAsync">New array</button>
+        <button class="btn ghost @(_sound ? "on" : "")" aria-pressed="@_sound" @onclick="ToggleSoundAsync">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0 0 14 8v8a4.5 4.5 0 0 0 2.5-4z@(_sound ? "M14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z" : "")" /></svg>
+            Sound @(_sound ? "on" : "off")
+        </button>
+        <button class="btn ghost" @onclick="() => SetFocusAsync(true)" title="Hide the controls, for screen recording (F)">Focus mode</button>
+        <span class="spacer"></span>
+        <span class="hint"><span><span class="kbd">Space</span> play</span><span><span class="kbd">→</span> step</span><span><span class="kbd">R</span> reset</span><span><span class="kbd">N</span> new</span><span><span class="kbd">S</span> sound</span><span><span class="kbd">F</span> focus</span></span>
+    </div>
+</section>
+
+<div class="stage">
+    <canvas @ref="_canvas" aria-label="Sorting race animation"></canvas>
+    @if (_focus)
+    {
+        <button class="btn focus-exit" @onclick="() => SetFocusAsync(false)">Exit focus (Esc)</button>
+    }
+</div>
+
+<div class="below">
+    <section class="card">
+        <h2>Results</h2>
+        @if (_lanes.Count == 0)
+        {
+            <p class="muted">Pick at least one algorithm.</p>
+        }
+        else
+        {
+            <table>
+                <thead>
+                    <tr>
+                        <th></th>
+                        <th>Algorithm</th>
+                        <th class="num">Comparisons</th>
+                        <th class="num">Writes</th>
+                        <th class="num">Steps</th>
+                        <th>Average</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var lane in _lanes.OrderBy(l => l.Rank == 0 ? int.MaxValue : l.Rank).ThenBy(l => l.Index))
+                    {
+                        <tr>
+                            <td class="rank">
+                                @if (lane.Rank > 0)
+                                {
+                                    <span class="medal r@(lane.Rank)">@lane.Rank</span>
+                                }
+                            </td>
+                            <td><span class="chip-dot" style="color:@lane.Color">●</span> @lane.Algorithm.Name</td>
+                            @if (lane.Rank > 0)
+                            {
+                                <td class="num">@Ui.Number(lane.Trace.Comparisons)</td>
+                                <td class="num">@Ui.Number(lane.Trace.Writes)</td>
+                                <td class="num">@Ui.Number(lane.Trace.StepCount)</td>
+                            }
+                            else
+                            {
+                                <td class="num faint">…</td>
+                                <td class="num faint">…</td>
+                                <td class="num faint">…</td>
+                            }
+                            <td><span class="faint">@lane.Algorithm.AverageTime</span></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+        <div class="legend" style="margin-top:14px">
+            <span><i style="background:#fff"></i>comparing</span>
+            <span><i style="background:#ff5c7a"></i>writing</span>
+            <span><i style="background:linear-gradient(90deg,#4876ff,#9668ff,#ec68c4,#ffb066)"></i>value, small to large</span>
+        </div>
+    </section>
+
+    <section class="card">
+        <h2>How they work</h2>
+        <div class="ideas">
+            @foreach (var lane in _lanes)
+            {
+                <div class="idea">
+                    <span class="swatch" style="background:@lane.Color"></span>
+                    <div>
+                        <b>@lane.Algorithm.Name</b>
+                        <span class="complexity">@lane.Algorithm.AverageTime · @lane.Algorithm.ExtraSpace space · @(lane.Algorithm.Stable ? "stable" : "unstable")</span>
+                    </div>
+                    <p>@lane.Algorithm.Idea</p>
+                </div>
+            }
+        </div>
+    </section>
+</div>
+
+@code {
+    private static readonly (InputShape, string)[] Shapes =
+    [
+        (InputShape.Random, "Random"),
+        (InputShape.NearlySorted, "Nearly sorted"),
+        (InputShape.Reversed, "Reversed"),
+        (InputShape.FewUnique, "Few unique"),
+    ];
+
+    private static readonly (string, string)[] Views = [("bars", "Bars"), ("dots", "Dots"), ("circle", "Circle")];
+
+    private readonly HashSet<string> _selected = ["bubble", "insertion", "selection", "merge", "quick", "heap"];
+    private readonly List<Lane> _lanes = [];
+    private ElementReference _canvas;
+    private IJSObjectReference? _module;
+    private IJSObjectReference? _stage;
+    private DotNetObjectReference<Sorting>? _self;
+    private int _size = 120;
+    private InputShape _shape = InputShape.Random;
+    private int _seed = 2025;
+    private int _speed = 46;
+    private string _view = "bars";
+    private bool _sound;
+    private bool _focus;
+    private PlayState _state = PlayState.Ready;
+
+    private bool Locked => _state == PlayState.Running;
+
+    private sealed record Lane(int Index, ISortAlgorithm Algorithm, SortTrace Trace, string Color)
+    {
+        public int Rank { get; set; }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+        {
+            return;
+        }
+
+        _module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/sorting.js");
+        _self = DotNetObjectReference.Create(this);
+        _stage = await _module.InvokeAsync<IJSObjectReference>("create", _canvas, _self);
+        await _stage.InvokeVoidAsync("setSpeed", Ui.StepsPerSecond(_speed));
+        await LoadAsync();
+        StateHasChanged();
+    }
+
+    /// <summary>Runs every selected algorithm on a fresh input and hands the traces to the stage.</summary>
+    private async Task LoadAsync()
+    {
+        if (_stage is null)
+        {
+            return;
+        }
+
+        var input = InputFactory.Create(_size, _shape, _seed);
+        _lanes.Clear();
+        for (var i = 0; i < SortCatalog.All.Count; i++)
+        {
+            var algorithm = SortCatalog.All[i];
+            if (_selected.Contains(algorithm.Id))
+            {
+                _lanes.Add(new Lane(_lanes.Count, algorithm, algorithm.Run(input), Ui.Color(i)));
+            }
+        }
+
+        await _stage.InvokeVoidAsync("load", _lanes.Count);
+        foreach (var lane in _lanes)
+        {
+            await _stage.InvokeVoidAsync("setLane", lane.Index, lane.Algorithm.Name, lane.Color, input, lane.Trace.StepsAsBytes());
+        }
+
+        _state = PlayState.Ready;
+    }
+
+    private async Task ToggleAsync(string id)
+    {
+        if (!_selected.Remove(id))
+        {
+            _selected.Add(id);
+        }
+
+        await LoadAsync();
+    }
+
+    private async Task SetShapeAsync(InputShape shape)
+    {
+        _shape = shape;
+        await LoadAsync();
+    }
+
+    private async Task NewArrayAsync()
+    {
+        _seed = Random.Shared.Next();
+        await LoadAsync();
+    }
+
+    private async Task SetViewAsync(string view)
+    {
+        _view = view;
+        await Stage("setView", view);
+    }
+
+    private Task ApplySpeedAsync() => Stage("setSpeed", Ui.StepsPerSecond(_speed));
+
+    private async Task ToggleSoundAsync()
+    {
+        _sound = !_sound;
+        await Stage("setSound", _sound);
+    }
+
+    private async Task PlayPauseAsync()
+    {
+        switch (_state)
+        {
+            case PlayState.Running:
+                await Stage("pause");
+                _state = PlayState.Paused;
+                break;
+            case PlayState.Done:
+                await ResetAsync();
+                await Stage("play");
+                _state = PlayState.Running;
+                break;
+            default:
+                await Stage("play");
+                _state = PlayState.Running;
+                break;
+        }
+    }
+
+    private async Task StepAsync()
+    {
+        await Stage("stepOnce");
+        if (_state == PlayState.Ready)
+        {
+            _state = PlayState.Paused;
+        }
+    }
+
+    private Task FinishAsync() => Stage("finishAll");
+
+    private async Task ResetAsync()
+    {
+        await Stage("reset");
+        foreach (var lane in _lanes)
+        {
+            lane.Rank = 0;
+        }
+
+        _state = PlayState.Ready;
+    }
+
+    private async Task SetFocusAsync(bool on)
+    {
+        _focus = on;
+        if (_module is not null)
+        {
+            await _module.InvokeVoidAsync("setFocus", on);
+        }
+    }
+
+    private async Task Stage(string method, params object?[] args)
+    {
+        if (_stage is not null)
+        {
+            await _stage.InvokeVoidAsync(method, args);
+        }
+    }
+
+    [JSInvokable]
+    public void OnLaneFinished(int index, int rank)
+    {
+        if (index < _lanes.Count)
+        {
+            _lanes[index].Rank = rank;
+            StateHasChanged();
+        }
+    }
+
+    [JSInvokable]
+    public void OnRaceFinished()
+    {
+        _state = PlayState.Done;
+        StateHasChanged();
+    }
+
+    [JSInvokable]
+    public async Task OnKey(string key)
+    {
+        switch (key)
+        {
+            case "Space" when _lanes.Count > 0:
+                await PlayPauseAsync();
+                break;
+            case "ArrowRight" when _state is PlayState.Ready or PlayState.Paused && _lanes.Count > 0:
+                await StepAsync();
+                break;
+            case "R":
+                await ResetAsync();
+                break;
+            case "N" when !Locked:
+                await NewArrayAsync();
+                break;
+            case "S":
+                await ToggleSoundAsync();
+                break;
+            case "F":
+                await SetFocusAsync(!_focus);
+                break;
+            case "Escape" when _focus:
+                await SetFocusAsync(false);
+                break;
+            default:
+                return;
+        }
+
+        StateHasChanged();
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        try
+        {
+            if (_focus && _module is not null)
+            {
+                await _module.InvokeVoidAsync("setFocus", false);
+            }
+
+            if (_stage is not null)
+            {
+                await _stage.InvokeVoidAsync("dispose");
+                await _stage.DisposeAsync();
+            }
+
+            if (_module is not null)
+            {
+                await _module.DisposeAsync();
+            }
+        }
+        catch (JSDisconnectedException)
+        {
+            // The page is going away; nothing left to clean up on the JS side.
+        }
+
+        _self?.Dispose();
+    }
+}
