@@ -11,6 +11,9 @@ Watch them race, hear them sort, and draw walls to see how each search reacts.
 
 **[Open the live demo →](https://luangrezende.github.io/algorithm-visualizer/)**
 
+[Watch the 3-minute video](https://youtu.be/NqOF6sP0tV0) ·
+[Read the article (Portuguese)](https://medium.com/@luangrezende/4ad9bfc81f17)
+
 ![Sorting race](docs/sorting-race.gif)
 
 ## What you can do
@@ -116,6 +119,14 @@ dotnet format AlgorithmVisualizer.slnx --verify-no-changes
 
 Every push to `main` runs the tests, publishes the app and deploys it to GitHub Pages
 ([`pages.yml`](.github/workflows/pages.yml)).
+
+The [`Dockerfile`](Dockerfile) builds the same static site and serves it with nginx on `$PORT`
+(8080 by default), for hosts such as Railway:
+
+```bash
+docker build -t algorithm-visualizer .
+docker run --rm -p 8080:8080 algorithm-visualizer
+```
 
 ## Add a sorting algorithm
 
