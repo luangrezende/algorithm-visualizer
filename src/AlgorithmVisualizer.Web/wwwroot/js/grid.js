@@ -4,6 +4,7 @@ import { ramp, fitCanvas, layoutPanels, toInt32, formatNumber, roundRect, bindKe
 export { setFocus } from "./common.js";
 
 const EMPTY = 0, WALL = 1, MUD = 2;
+const MUD_COST = 5; // Grid.MudCost in AlgorithmVisualizer.Core
 const OP_OPEN = 0, OP_CLOSE = 1, OP_PATH = 2, OP_WALL = 3, OP_CLEAR = 4, OP_MUD = 5, OP_FILL = 6;
 const S_NONE = 0, S_OPEN = 1, S_CLOSED = 2, S_PATH = 3;
 const MEDALS = ["#f5c451", "#c9d1e0", "#d58b55"];
@@ -86,6 +87,7 @@ class GridStage {
         p.acc = 0;
         p.visited = 0;
         p.path = [];
+        p.cost = 0;
         p.rank = 0;
     }
 
@@ -168,6 +170,8 @@ class GridStage {
                 p.order[cell] = p.visited++ / Math.max(1, p.closes - 1);
             } else if (op === OP_PATH) {
                 p.state[cell] = S_PATH;
+                // The start cell is free; every later cell costs what it takes to enter it.
+                if (p.path.length) p.cost += this.cells[cell] === MUD ? MUD_COST : 1;
                 p.path.push(cell);
             }
         }
@@ -353,11 +357,18 @@ class GridStage {
         ctx.fillStyle = "#e8eaf0";
         ctx.font = `600 ${compact ? 12.5 : 14}px Inter, sans-serif`;
         ctx.fillText(p.name, x, cy + 5);
+        const room = r.x + r.w - 12 - (x + ctx.measureText(p.name).width + 16);
         ctx.font = `500 ${compact ? 11 : 12}px "JetBrains Mono", monospace`;
         ctx.fillStyle = "#8b92a5";
         ctx.textAlign = "right";
-        const path = p.path.length ? ` · path ${p.path.length}` : "";
-        ctx.fillText(`${formatNumber(p.visited)} visited${path}`, r.x + r.w - 12, cy + 4);
+        const visited = `${formatNumber(p.visited)} visited`;
+        const stats = p.path.length
+            ? [`${visited} · path ${p.path.length} · cost ${formatNumber(p.cost)}`,
+               `${visited} · cost ${formatNumber(p.cost)}`,
+               `cost ${formatNumber(p.cost)}`]
+            : [visited];
+        const label = stats.find((s) => ctx.measureText(s).width <= room) ?? stats[stats.length - 1];
+        ctx.fillText(label, r.x + r.w - 12, cy + 4);
         ctx.textAlign = "left";
     }
 

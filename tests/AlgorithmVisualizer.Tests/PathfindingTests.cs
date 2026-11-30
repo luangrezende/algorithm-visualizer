@@ -135,6 +135,25 @@ public class PathfindingTests
     }
 
     [Fact]
+    public void Path_cost_counts_every_cell_entered_but_not_the_start()
+    {
+        // grid.js repeats this rule to label each panel, so the label matches the results table.
+        var grid = new Grid(9, 5, start: 0, target: 8);
+        grid.Cells[0] = Cell.Mud;
+        for (var x = 1; x < 8; x++)
+        {
+            grid.Cells[grid.Index(x, 0)] = Cell.Mud;
+        }
+
+        var bfs = new BreadthFirstSearch().Search(grid);
+        var dijkstra = new Dijkstra().Search(grid);
+
+        Assert.Equal((7 * Grid.MudCost) + 1, bfs.PathCost);
+        Assert.Equal(11, dijkstra.PathCells);
+        Assert.Equal(10, dijkstra.PathCost);
+    }
+
+    [Fact]
     public void Walled_off_target_is_reported_as_not_found()
     {
         var grid = new Grid(7, 7, start: 0, target: 24);
