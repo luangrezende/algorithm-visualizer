@@ -2,8 +2,6 @@
 
 [![CI](https://github.com/luangrezende/algorithm-visualizer/actions/workflows/ci.yml/badge.svg)](https://github.com/luangrezende/algorithm-visualizer/actions/workflows/ci.yml)
 [![Deploy](https://github.com/luangrezende/algorithm-visualizer/actions/workflows/pages.yml/badge.svg)](https://github.com/luangrezende/algorithm-visualizer/actions/workflows/pages.yml)
-![.NET 10](https://img.shields.io/badge/.NET-10-512BD4?logo=dotnet)
-![Blazor WebAssembly](https://img.shields.io/badge/Blazor-WebAssembly-512BD4?logo=blazor)
 ![License: MIT](https://img.shields.io/badge/License-MIT-green)
 
 Sorting and pathfinding algorithms written in C# and run in your browser with Blazor WebAssembly.
@@ -101,7 +99,7 @@ AlgorithmVisualizer.Tests (xUnit)
 | Greedy Best-First | no | Runs toward the target, ignoring the cost so far |
 | Depth-First Search | no | Follows one corridor until it hits a dead end |
 
-## Run it locally
+## Quick start
 
 You need the [.NET 10 SDK](https://dotnet.microsoft.com/download).
 
